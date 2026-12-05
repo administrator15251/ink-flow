@@ -37,12 +37,21 @@
     color:rgba(244,239,230,.55);pointer-events:none;transition:opacity 1s;animation:pulse 2.6s ease-in-out infinite}
   @keyframes pulse{50%{opacity:.35}}
   #hint.out{opacity:0;animation:none}
-  .pill{all:unset;cursor:pointer;position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 3.4vh);padding:9px 16px;border-radius:20px;font-size:13px;letter-spacing:.25em;text-indent:.25em;
-    color:rgba(244,239,230,.82);background:rgba(10,13,20,.35);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.12);font-family:var(--serif);transition:opacity .8s}
+  #bar{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 3.2vh);display:flex;justify-content:center;gap:7px;padding:0 3vw;transition:opacity .8s}
+  .pill{all:unset;cursor:pointer;padding:9px 13px;border-radius:20px;font-size:12.5px;letter-spacing:.14em;text-indent:.14em;white-space:nowrap;
+    color:rgba(244,239,230,.82);background:rgba(10,13,20,.38);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.12);font-family:var(--serif)}
   .pill:active{background:rgba(255,255,255,.18)}
-  #bsave{right:calc(env(safe-area-inset-right,0px) + 5vw)}
-  #bsnd{left:calc(env(safe-area-inset-left,0px) + 5vw)}
-  .pill.hide{opacity:0;pointer-events:none}
+  #wr{position:fixed;inset:0;background:rgba(5,7,12,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:none;align-items:center;justify-content:center;z-index:20}
+  #wr.on{display:flex}
+  #wbox{width:82vw;max-width:420px}
+  #wtit{text-align:center;font-size:15px;letter-spacing:.3em;text-indent:.3em;color:rgba(244,239,230,.8);margin-bottom:14px}
+  #wt{width:100%;box-sizing:border-box;height:128px;resize:none;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#f4efe6;border-radius:12px;padding:14px;
+    font-size:17px;line-height:1.8;letter-spacing:.08em;font-family:var(--serif);outline:none;-webkit-user-select:text;user-select:text}
+  #wt::placeholder{color:rgba(244,239,230,.35)}
+  #wrow{display:flex;gap:10px;margin-top:14px}
+  #wrow button{all:unset;flex:1;text-align:center;padding:12px 0;border-radius:10px;font-size:15px;letter-spacing:.3em;text-indent:.3em;cursor:pointer;font-family:var(--serif)}
+  #wgo{background:#f4efe6;color:#0a0d14}
+  #wcancel{border:1px solid rgba(255,255,255,.25);color:rgba(244,239,230,.8)}
   #toast{position:fixed;left:50%;top:46%;transform:translate(-50%,-50%);padding:10px 18px;background:rgba(10,13,20,.78);color:#f4efe6;border-radius:8px;font-size:14px;letter-spacing:.2em;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap}
 </style>
 </head>
@@ -51,8 +60,17 @@
 <canvas id="fx"></canvas>
 <div id="quote" class="out"></div>
 <div id="hint">轻点屏幕 · 拾起一句</div>
-<button class="pill" id="bsnd">声 · 关</button>
-<button class="pill" id="bsave">存 卡 片</button>
+<div id="bar">
+  <button class="pill" id="bsnd">声 · 关</button>
+  <button class="pill" id="bmode">全部</button>
+  <button class="pill" id="bwrite">写一句</button>
+  <button class="pill" id="bsave">存卡片</button>
+</div>
+<div id="wr"><div id="wbox">
+  <div id="wtit">写下你想说的一句话</div>
+  <textarea id="wt" maxlength="60" placeholder="比如：下雨了，想起很久不见的人"></textarea>
+  <div id="wrow"><button id="wcancel">取消</button><button id="wgo">浮 现</button></div>
+</div></div>
 <div id="toast"></div>
 
 <script>
@@ -582,6 +600,89 @@ const Q = [
  {l:["行行重行行","与君生别离"], a:"《古诗十九首》", m:"autumn"}
 ];
 
+
+Q.forEach(q => q.c = "古");
+/* 近现代：作者均已逝世 50 年以上，作品进入公有领域（外文附我自己的译文） */
+const Q2 = [
+ {l:["轻轻的我走了","正如我轻轻的来","我轻轻的招手","作别西天的云彩"], a:"徐志摩《再别康桥》", m:"dusk"},
+ {l:["那河畔的金柳","是夕阳中的新娘","波光里的艳影","在我的心头荡漾"], a:"徐志摩《再别康桥》", m:"dusk"},
+ {l:["我是天空里的一片云","偶尔投影在你的波心","你不必讶异","更无须欢喜"], a:"徐志摩《偶然》", m:"river"},
+ {l:["我说你是人间的四月天","笑响点亮了四面风","轻灵在春的光艳中交舞着变"], a:"林徽因《你是人间的四月天》", m:"petals"},
+ {l:["你是一树一树的花开","是燕在梁间呢喃","你是爱，是暖，是希望","你是人间的四月天"], a:"林徽因《你是人间的四月天》", m:"petals"},
+ {l:["月光如流水一般","静静地泻在这一片叶子和花上","薄薄的青雾浮起在荷塘里"], a:"朱自清《荷塘月色》", m:"moon"},
+ {l:["燕子去了，有再来的时候","杨柳枯了，有再青的时候","桃花谢了，有再开的时候"], a:"朱自清《匆匆》", m:"petals"},
+ {l:["其实地上本没有路","走的人多了，也便成了路"], a:"鲁迅《故乡》", m:"mountain"},
+ {l:["秋天，这北国的秋天","若留得住的话","我愿把寿命的三分之二折去","换得一个三分之一的零头"], a:"郁达夫《故都的秋》", m:"autumn"},
+ {l:["撑着油纸伞，独自","彷徨在悠长，悠长","又寂寥的雨巷"], a:"戴望舒《雨巷》", m:"rain"},
+ {l:["长亭外，古道边，芳草碧连天","晚风拂柳笛声残","夕阳山外山"], a:"李叔同《送别》", m:"dusk"},
+ {l:["花开了，就像花睡醒了似的","鸟飞了，就像鸟上天了似的","虫子叫了，就像虫子在说话似的"], a:"萧红《呼兰河传》", m:"petals"},
+ {l:["Your children are not your children.","They are the sons and daughters of Life's longing for itself."], tr:"你的孩子，并不是你的孩子。他们是生命对自身的渴望所生的儿女。", en:1, a:"纪伯伦《先知》", m:"stars"},
+ {l:["The world breaks everyone,","and afterward, many are strong at the broken places."], tr:"世界会打碎每一个人，而后，许多人会在破碎之处变得坚强。", en:1, a:"海明威《永别了，武器》", m:"mountain"},
+ {l:["So we beat on, boats against the current,","borne back ceaselessly into the past."], tr:"于是我们奋力向前，像逆水行舟，被浪头不断地推回过去。", en:1, a:"菲茨杰拉德《了不起的盖茨比》", m:"river"},
+ {l:["What's past is prologue."], tr:"凡是过往，皆为序章。", en:1, a:"莎士比亚《暴风雨》", m:"stars"},
+ {l:["Heaven is under our feet","as well as over our heads."], tr:"天堂不仅在我们头顶，也在我们脚下。", en:1, a:"梭罗《瓦尔登湖》", m:"mountain"},
+ {l:["Hope is the thing with feathers","that perches in the soul."], tr:"希望是长着羽毛的东西，栖息在灵魂里。", en:1, a:"艾米莉·狄金森", m:"firefly"}
+];
+Q2.forEach(q => q.c = "近");
+/* 今日：拾句原创的只言片语 */
+const Q3 = [
+ {l:["雨声是天空在整理心事","你也可以慢慢来"], m:"rain"},
+ {l:["下雨天适合什么都不做","把自己晾一晾"], m:"rain"},
+ {l:["雨再大也不要紧","总有一个地方","可以躲一躲"], m:"rain"},
+ {l:["月亮不说话","却替每个人记着心事"], m:"moon"},
+ {l:["今晚的月亮很亮","适合原谅一些人","也适合想念一些人"], m:"moon"},
+ {l:["累了就抬头看看月亮","它也是一个人","走了很远的路"], m:"moon"},
+ {l:["有些人像河水","路过你","就再也没有回来"], m:"river"},
+ {l:["顺流而下也很好","不必每一程都逆风"], m:"river"},
+ {l:["日落是一天里","最温柔的告别"], m:"dusk"},
+ {l:["把今天的遗憾","留给晚霞去烧","明天又是新的一页"], m:"dusk"},
+ {l:["风很轻，云很慢","你也不必着急"], m:"dusk"},
+ {l:["春天来了","连不开心","都变得温柔"], m:"petals"},
+ {l:["所有的花都会谢","可开过的那一刻","永远算数"], m:"petals"},
+ {l:["有些相遇","像落在肩头的花瓣","轻轻的，却记了很久"], m:"petals"},
+ {l:["雪落无声","所有的喧嚣","都被轻轻按下"], m:"snow"},
+ {l:["愿你在寒冷的日子里","总有人为你留一盏灯"], m:"snow"},
+ {l:["下雪了","适合想起","很久不见的人"], m:"snow"},
+ {l:["你看，星星也会孤单","所以才一起出现在夜里"], m:"stars"},
+ {l:["别怕黑","你本身就是","一小团会发光的东西"], m:"stars"},
+ {l:["把愿望说给星星听","它们不会泄密","只会默默帮你"], m:"stars"},
+ {l:["夜很深","可总有一些小小的光","愿意陪你走一段"], m:"firefly"},
+ {l:["温柔的人","自己也在发着光"], m:"firefly"},
+ {l:["萤火虫从不抱怨黑夜","它只是亮着"], m:"firefly"},
+ {l:["秋天是时间写给大地的","一封很长的信"], m:"autumn"},
+ {l:["叶子落下的时候","不是告别","只是换个方式靠近大地"], m:"autumn"},
+ {l:["慢慢来","每一片叶子","都有自己的节奏"], m:"autumn"},
+ {l:["云在山间","你在人间","都在路上"], m:"mountain"},
+ {l:["人生是长途","不是每一步都要赢"], m:"mountain"},
+ {l:["世界很吵","但你可以选择","安静地发光"], m:"mountain"},
+ {l:["先好好吃饭","再认真爱人","然后慢慢变成","自己喜欢的样子"], m:"dusk"},
+ {l:["对自己温柔一点","你已经走了很远的路"], m:"moon"},
+ {l:["成年人的浪漫","是在一地鸡毛里","依然记得抬头看天"], m:"stars"},
+ {l:["如果今天很难","就把它当成","通往明天的一小段路"], m:"river"},
+ {l:["不要着急","最好的总会在","最不经意的时候出现"], m:"petals"},
+ {l:["今天也辛苦了","风很温柔","你也是"], m:"dusk"},
+ {l:["有些话不必说完","月亮会替你记得"], m:"moon"},
+ {l:["日子很长","要和喜欢的东西","在一起"], m:"firefly"},
+ {l:["把日子过成诗","不够的地方","用晚风补"], m:"river"}
+];
+Q3.forEach(q => { q.c = "今"; q.a = "拾句"; });
+Q.push(...Q2, ...Q3);
+const MODES = [["全","全部"], ["古","古典"], ["近","近现代"], ["今","今日"]];
+let modeI = 0;
+/* 你写的一句：按里面的字自动配场景 */
+const KEYS = [["rain",/雨|伞|潮湿|淋/], ["moon",/月|夜|思念|想你|晚安/], ["snow",/雪|冬|冷|寒/], ["river",/水|河|江|海|湖|流|泪/],
+              ["dusk",/夕|日落|黄昏|晚霞|落日|余晖/], ["petals",/花|春|樱|桃|爱|恋/], ["stars",/星|梦|宇宙|愿望|远方/],
+              ["mountain",/山|云|风|路|远|自由/], ["firefly",/光|灯|萤|暖|温柔|陪/], ["autumn",/秋|叶|落|岁月|时光|老/]];
+function detectMood(t){ for(const [m, re] of KEYS) if(re.test(t)) return m; const ks = Object.keys(MOODS); return ks[Math.floor(Math.random() * ks.length)]; }
+function toLines(t){
+  const ascii = (t.match(/[\x00-\x7f]/g) || []).length / t.length > .7;
+  let segs = t.split(/\n+/).flatMap(l => l.match(/[^，。！？；,.!?]+[，。！？；,.!?]?/g) || []).map(x => x.trim()).filter(Boolean);
+  if(ascii){ const out = []; for(const sgm of segs){ const w = sgm.split(" "); let line = ""; for(const x of w){ if((line + " " + x).length > 28 && line){ out.push(line); line = x; } else line = line ? line + " " + x : x; } if(line) out.push(line); } return {l:out.slice(0, 6), en:1}; }
+  const out = [];
+  for(let k = 0; k < segs.length; k++){ let x = segs[k]; while(x.length < 4 && k + 1 < segs.length) x += segs[++k]; while(x.length > 14){ out.push(x.slice(0, 12)); x = x.slice(12); } if(x) out.push(x); }
+  return {l:out.slice(0, 6), en:0};
+}
+
 /* ============ 4 · 场景状态（平滑过渡） ============ */
 const $ = id => document.getElementById(id);
 const cur = {top:[.04,.06,.1], bot:[.1,.14,.2], glow:[.5,.5,.3,0], glowCol:[1,1,1], mount:.5, mountCol:[.05,.07,.1]};
@@ -702,7 +803,7 @@ $("bsnd").onclick = e => {
 let bag = [], lastQ = null, curQ = null, started = false;
 function nextQ(){
   if(!bag.length){
-    bag = Q.slice();
+    bag = Q.filter(q => modeI === 0 || q.c === MODES[modeI][0]);
     for(let k = bag.length - 1; k > 0; k--){ const r = Math.floor(Math.random() * (k + 1)); [bag[k], bag[r]] = [bag[r], bag[k]]; }
     if(bag[bag.length - 1] === lastQ) bag.unshift(bag.pop());
   }
@@ -734,10 +835,10 @@ function burst(x, y){
   }
 }
 let lastTap = -9;
-function pick(x, y, silent){
+function pick(x, y, silent, forced){
   const now = performance.now() / 1000;
   if(now - lastTap < .9) return; lastTap = now; idleT = 0;
-  const q = nextQ(); curQ = q; moodName = q.m; mood = MOODS[q.m]; partTarget = mood.part; applySound();
+  const q = forced || nextQ(); curQ = q; moodName = q.m; mood = MOODS[q.m]; partTarget = mood.part; applySound();
   const box = $("quote"); box.classList.add("out");
   setTimeout(() => { box.innerHTML = buildQuote(q); box.classList.remove("out"); }, started ? 480 : 0);
   burst(x, y);
@@ -779,6 +880,19 @@ $("bsave").onclick = e => {
     catch(err){ if(err && err.name === "AbortError") return; }
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); say("卡片已保存");
   }, "image/png");
+};
+$("bmode").onclick = e => {
+  e.stopPropagation(); modeI = (modeI + 1) % MODES.length; bag = []; $("bmode").textContent = MODES[modeI][1];
+  lastTap = -9; pick(.5, .5);
+};
+$("bwrite").onclick = e => { e.stopPropagation(); $("wr").classList.add("on"); setTimeout(() => $("wt").focus(), 60); };
+$("wcancel").onclick = () => { $("wr").classList.remove("on"); $("wt").blur(); };
+$("wgo").onclick = () => {
+  const t = $("wt").value.trim(); if(!t){ say("先写下一句话"); return; }
+  const r = toLines(t), d = new Date();
+  const q = {l:r.l, en:r.en, a:(d.getMonth() + 1) + "月" + d.getDate() + "日 · 我写的", m:detectMood(t), c:"我"};
+  $("wr").classList.remove("on"); $("wt").blur(); $("wt").value = "";
+  lastTap = -9; pick(.5, .5, false, q);
 };
 let toastTimer = 0;
 function say(s){ const el = $("toast"); el.textContent = s; el.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => el.style.opacity = 0, 1800); }
