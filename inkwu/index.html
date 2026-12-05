@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="墨武">
+<meta name="theme-color" content="#efe4c8">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<title>墨武 · 水墨武功秘籍</title>
+<style>
+  :root{--kai:"STKaiti","Kaiti SC","KaiTi","楷体","Songti SC","Noto Serif CJK SC","SimSun",serif}
+  html,body{margin:0;position:fixed;top:0;left:0;width:100%;height:100vh;height:100lvh;min-height:-webkit-fill-available;
+    background:#efe4c8;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+    -webkit-tap-highlight-color:transparent;overscroll-behavior:none;font-family:var(--kai)}
+  canvas{display:block;position:fixed;top:0;left:0;width:100vw;height:100vh;height:100lvh;touch-action:none}
+  #title{position:fixed;right:calc(env(safe-area-inset-right,0px) + 7vw);top:calc(env(safe-area-inset-top,0px) + 9vh);
+    display:flex;flex-direction:row-reverse;gap:.9em;pointer-events:none;color:#14110f;
+    transition:opacity .9s ease,filter .9s ease,transform .9s ease}
+  #title.out{opacity:0;filter:blur(8px);transform:translateY(-6px)}
+  #name{writing-mode:vertical-rl;text-orientation:upright;font-size:clamp(34px,7.2vh,64px);font-weight:700;letter-spacing:.18em;line-height:1}
+  #sub{writing-mode:vertical-rl;text-orientation:upright;font-size:clamp(14px,2.3vh,20px);letter-spacing:.3em;color:#2b241e;margin-top:.9em;line-height:1}
+  #seal{position:fixed;right:calc(env(safe-area-inset-right,0px) + 7.6vw);top:calc(env(safe-area-inset-top,0px) + 9vh + 36vh);
+    width:clamp(34px,5.4vh,46px);height:clamp(34px,5.4vh,46px);background:#b3201a;color:#f5e9d0;border-radius:3px;
+    display:flex;align-items:center;justify-content:center;font-size:clamp(20px,3.4vh,28px);font-weight:700;transform:rotate(-4deg);
+    box-shadow:inset 0 0 0 2px rgba(245,233,208,.35);pointer-events:none;transition:opacity .9s ease .35s,transform .5s cubic-bezier(.2,1.6,.4,1) .35s}
+  #seal.out{opacity:0;transform:rotate(-4deg) scale(1.6)}
+  #count{position:fixed;left:calc(env(safe-area-inset-left,0px) + 6vw);top:calc(env(safe-area-inset-top,0px) + 9vh);
+    font-size:clamp(13px,2vh,17px);letter-spacing:.2em;color:#5b4d40;pointer-events:none}
+  #hint{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 7vh);text-align:center;font-size:clamp(14px,2.2vh,18px);
+    letter-spacing:.5em;text-indent:.5em;color:#5b4d40;transition:opacity 1.2s;pointer-events:none}
+  #save{all:unset;position:fixed;right:calc(env(safe-area-inset-right,0px) + 6vw);bottom:calc(env(safe-area-inset-bottom,0px) + 6vh);cursor:pointer;width:46px;height:46px;border:2px solid #b3201a;color:#b3201a;border-radius:3px;display:flex;align-items:center;justify-content:center;
+    font-family:var(--kai);font-size:20px;font-weight:700;background:rgba(239,228,200,.5)}
+  #save:active{background:#b3201a;color:#f5e9d0}
+  #toast{position:fixed;left:50%;top:46%;transform:translate(-50%,-50%);padding:10px 18px;background:rgba(20,17,15,.78);color:#f5e9d0;
+    border-radius:4px;font-size:15px;letter-spacing:.2em;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="count"></div>
+<div id="title" class="out"><div id="name"></div><div id="sub"></div></div>
+<div id="seal" class="out"></div>
+<div id="hint">轻点屏幕 · 出招</div>
+<button id="save">拓</button>
+<div id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+
+/* ===== 武功姿态：关节角度 + 正向运动学 ===== */
+/* 角度：度，y 向上，0=向右，90=向上，-90=向下。人物默认面向右。
+   L=后手/后腿，R=前手/前腿。 */
+const BASE = {px:0, lift:0, torso:90, head:0,
+  aL:-100, fL:-95, aR:-80, fR:-85, tL:-95, sL:-90, tR:-85, sR:-90, sword:0, gourd:0};
+const PO = o => Object.assign({}, BASE, o);
+const LEN = {torso:.30, head:.095, upper:.17, fore:.16, thigh:.23, shin:.23, sword:.55};
+
+const MOVES = [
+  { name:"抱拳礼", sub:"拱手天下", seal:"礼", keys:[
+    {pose:PO({aL:-60,fL:40,aR:-100,fR:30,tL:-93,sL:-90,tR:-87,sR:-90}), dur:1.0, hold:0.1},
+    {pose:PO({aL:-58,fL:42,aR:-98,fR:32,tL:-93,sL:-90,tR:-87,sR:-90,torso:91}), dur:1.6, hold:0}
+  ]},
+  { name:"黑虎掏心", sub:"少林 · 马步冲拳", seal:"虎", keys:[
+    {pose:PO({tL:-150,sL:-80,tR:-30,sR:-100,aL:-125,fL:5,aR:-120,fR:5,torso:90,px:-.02}), dur:.7, hold:.25},
+    {pose:PO({tL:-150,sL:-80,tR:-30,sR:-100,aL:-125,fL:5,aR:2,fR:0,torso:94,px:.03}), dur:.22, ease:"back", hold:1.4, qi:"handR"}
+  ]},
+  { name:"白鹤亮翅", sub:"鹤立云端 · 双翼展风", seal:"鹤", keys:[
+    {pose:PO({tR:-90,sR:-90,tL:25,sL:-80,aL:-130,fL:-100,aR:-50,fR:-80,torso:88}), dur:.8, hold:.2},
+    {pose:PO({tR:-90,sR:-90,tL:30,sL:-75,aL:165,fL:135,aR:15,fR:45,torso:92,head:-5}), dur:.9, ease:"back", hold:1.5, qi:"handR"}
+  ]},
+  { name:"降龙十八掌", sub:"亢龙有悔", seal:"龙", keys:[
+    {pose:PO({tR:-35,sR:-100,tL:-135,sL:-132,aL:-170,fL:-150,aR:-160,fR:-140,torso:78,px:-.05}), dur:.8, hold:.3},
+    {pose:PO({tR:-35,sR:-100,tL:-135,sL:-132,aL:165,fL:170,aR:15,fR:8,torso:80,px:.14}), dur:.25, ease:"back", hold:1.5, qi:"handR"}
+  ]},
+  { name:"独孤九剑", sub:"破剑式 · 无招胜有招", seal:"剑", keys:[
+    {pose:PO({tR:-20,sR:-100,tL:-135,sL:-135,aL:125,fL:100,aR:165,fR:150,torso:80,px:-.05,sword:1}), dur:.8, hold:.3},
+    {pose:PO({tR:-15,sR:-100,tL:-141,sL:-141,aL:120,fL:95,aR:12,fR:8,torso:68,px:.2,sword:1}), dur:.2, ease:"back", hold:1.5, qi:"sword"}
+  ]},
+  { name:"太极云手", sub:"以柔克刚 · 四两拨千斤", seal:"极", keys:[
+    {pose:PO({tL:-122,sL:-85,tR:-58,sR:-95,aR:75,fR:30,aL:-105,fL:-65,torso:92}), dur:.8, hold:0},
+    {pose:PO({tL:-122,sL:-85,tR:-58,sR:-95,aR:20,fR:-10,aL:-60,fL:-5,torso:88}), dur:.8, hold:0},
+    {pose:PO({tL:-122,sL:-85,tR:-58,sR:-95,aR:-75,fR:-30,aL:75,fL:30,torso:88}), dur:.8, hold:0},
+    {pose:PO({tL:-122,sL:-85,tR:-58,sR:-95,aR:-20,fR:10,aL:20,fL:-10,torso:92}), dur:.8, hold:0},
+    {pose:PO({tL:-122,sL:-85,tR:-58,sR:-95,aR:75,fR:30,aL:-105,fL:-65,torso:92}), dur:.8, hold:1.0, qi:"handR"}
+  ]},
+  { name:"佛山无影脚", sub:"来无影 · 去无踪", seal:"影", keys:[
+    {pose:PO({tL:-130,sL:-75,tR:-45,sR:-100,aL:-170,fL:-150,aR:-20,fR:60,torso:80,px:-.1}), dur:.6, hold:.15},
+    {pose:PO({tL:-75,sL:-165,tR:12,sR:10,aL:175,fL:200,aR:60,fR:90,torso:122,px:.18,lift:.28}), dur:.3, ease:"back", hold:1.4, qi:"footR"}
+  ]},
+  { name:"醉八仙", sub:"醉里乾坤大", seal:"醉", keys:[
+    {pose:PO({tL:-118,sL:-75,tR:-50,sR:-105,aR:105,fR:165,aL:-25,fL:-75,torso:72,head:-22,px:-.05,gourd:1}), dur:.9, hold:0},
+    {pose:PO({tL:-135,sL:-98,tR:-72,sR:-60,aR:70,fR:140,aL:-150,fL:-120,torso:108,head:22,px:.05,gourd:1}), dur:.9, hold:0},
+    {pose:PO({tL:-118,sL:-75,tR:-50,sR:-105,aR:105,fR:165,aL:-25,fL:-75,torso:72,head:-22,px:-.05,gourd:1}), dur:.9, hold:1.1, qi:"handR"}
+  ]}
+];
+
+const D2R = Math.PI/180;
+const dir = a => [Math.cos(a*D2R), Math.sin(a*D2R)];
+const add = (p, a, l) => { const d = dir(a); return [p[0] + d[0]*l, p[1] + d[1]*l]; };
+
+function fk(p){
+  const pel = [p.px, 0];
+  const neck = add(pel, p.torso, LEN.torso);
+  const head = add(neck, p.torso + p.head, LEN.head);
+  const elL = add(neck, p.aL, LEN.upper), hdL = add(elL, p.fL, LEN.fore);
+  const elR = add(neck, p.aR, LEN.upper), hdR = add(elR, p.fR, LEN.fore);
+  const knL = add(pel, p.tL, LEN.thigh), ftL = add(knL, p.sL, LEN.shin);
+  const knR = add(pel, p.tR, LEN.thigh), ftR = add(knR, p.sR, LEN.shin);
+  const J = {pel, neck, head, elL, hdL, elR, hdR, knL, ftL, knR, ftR};
+  const dy = -Math.min(ftL[1], ftR[1]) + p.lift;
+  for(const k in J) J[k] = [J[k][0], J[k][1] + dy];
+  J.tip = add(J.hdR, p.fR, LEN.sword);
+  return J;
+}
+
+function lerpPose(a, b, t){
+  const o = {};
+  for(const k in a){
+    if(k === "sword" || k === "gourd"){ o[k] = t > .15 ? b[k] : a[k]; continue; }
+    if(/^(a|f|t|s)[LR]$|^torso$|^head$/.test(k)){
+      const d = ((b[k] - a[k] + 540) % 360) - 180;
+      o[k] = a[k] + d*t;
+    }else o[k] = a[k] + (b[k] - a[k])*t;
+  }
+  return o;
+}
+
+/* 笔画：J 为人物空间关节，(ox,oy) 地面中心像素，u 为单位像素，f=+1/-1 朝向 */
+function drawFigure(ctx, J, pose, ox, oy, u, f){
+  const X = p => ox + f*p[0]*u, Y = p => oy - p[1]*u;
+  const seg = (a, b, w) => { ctx.lineWidth = w*u; ctx.beginPath(); ctx.moveTo(X(a), Y(a)); ctx.lineTo(X(b), Y(b)); ctx.stroke(); };
+  const dot = (p, r) => { ctx.beginPath(); ctx.arc(X(p), Y(p), r*u, 0, 6.2832); ctx.fill(); };
+  ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = ctx.fillStyle = "#fff";
+  seg(J.pel, J.neck, .105);                    // 躯干
+  dot(J.head, .072);                           // 头
+  const bun = add(J.head, pose.torso + pose.head + 90, .05);  // 发髻
+  dot([bun[0], bun[1]], .028);
+  seg(J.neck, J.elL, .055); seg(J.elL, J.hdL, .046); dot(J.hdL, .036);
+  seg(J.pel, J.knL, .08);  seg(J.knL, J.ftL, .06); dot(J.ftL, .044);
+  seg(J.pel, J.knR, .08);  seg(J.knR, J.ftR, .06); dot(J.ftR, .044);
+  seg(J.neck, J.elR, .055); seg(J.elR, J.hdR, .046); dot(J.hdR, .036);
+  if(pose.sword){
+    const base = add(J.hdR, pose.fR, -.08);
+    seg(base, J.tip, .02);
+    const g = add(J.hdR, pose.fR, .02), pdir = pose.fR + 90;
+    seg(add(g, pdir, .045), add(g, pdir, -.045), .016);
+  }
+  if(pose.gourd){
+    const g = add(J.hdR, pose.fR, .05);
+    dot(g, .05); dot(add(g, pose.fR, .07), .032);
+  }
+}
+
+
+/* ============ 0 · WebGL 上下文与浮点目标 ============ */
+const canvas = document.getElementById("gl");
+const CTX_OPTS = {alpha:false, depth:false, stencil:false, antialias:false,
+                  preserveDrawingBuffer:false, powerPreference:"high-performance"};
+let isWebGL2 = true;
+let gl = canvas.getContext("webgl2", CTX_OPTS);
+if(!gl){
+  isWebGL2 = false;
+  gl = canvas.getContext("webgl", CTX_OPTS) || canvas.getContext("experimental-webgl", CTX_OPTS);
+}
+if(!gl){
+  document.body.innerHTML = '<p style="color:#553;font:14px/1.9 sans-serif;padding:48px">当前环境不支持 WebGL。</p>';
+  return;
+}
+function probeFBO(internalFormat, format, type){
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, 4, 4, 0, format, type, null);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.deleteFramebuffer(fbo); gl.deleteTexture(tex);
+  return ok;
+}
+let TEX_TYPE, INTERNAL_FORMAT, HDR;
+if(isWebGL2){
+  gl.getExtension("EXT_color_buffer_float");
+  gl.getExtension("EXT_color_buffer_half_float");
+  if(probeFBO(gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT)){TEX_TYPE=gl.HALF_FLOAT; INTERNAL_FORMAT=gl.RGBA16F; HDR=true;}
+  else{TEX_TYPE=gl.UNSIGNED_BYTE; INTERNAL_FORMAT=gl.RGBA8; HDR=false;}
+}else{
+  const hf = gl.getExtension("OES_texture_half_float");
+  const hfl = gl.getExtension("OES_texture_half_float_linear");
+  if(hf && hfl && probeFBO(gl.RGBA, gl.RGBA, hf.HALF_FLOAT_OES)){TEX_TYPE=hf.HALF_FLOAT_OES; INTERNAL_FORMAT=gl.RGBA; HDR=true;}
+  else{TEX_TYPE=gl.UNSIGNED_BYTE; INTERNAL_FORMAT=gl.RGBA; HDR=false;}
+}
+
+/* ============ 1 · 参数 ============ */
+const P = {
+  SIM_RES: 256, DYE_RES: 900,
+  DENSITY_DISSIPATION: 2.0, VELOCITY_DISSIPATION: 1.6,
+  PRESSURE: 0.8, PRESSURE_ITER: 18, CURL: 7,
+  STAMP: 0.07              // 每 1/60 秒向人形区域补充的墨量
+};
+
+/* ============ 2 · 着色器（流体核心沿用原版） ============ */
+const VS = `
+precision highp float;
+attribute vec2 aPosition;
+varying vec2 vUv;
+varying vec2 vL;
+varying vec2 vR;
+varying vec2 vT;
+varying vec2 vB;
+uniform vec2 texelSize;
+void main () {
+    vUv = aPosition * 0.5 + 0.5;
+    vL = vUv - vec2(texelSize.x, 0.0);
+    vR = vUv + vec2(texelSize.x, 0.0);
+    vT = vUv + vec2(0.0, texelSize.y);
+    vB = vUv - vec2(0.0, texelSize.y);
+    gl_Position = vec4(aPosition, 0.0, 1.0);
+}
+`;
+
+/* 平流：半拉格朗日回溯 */
+const FS_ADVECT = `
+precision highp float;
+precision highp sampler2D;
+varying vec2 vUv;
+uniform sampler2D uVelocity;
+uniform sampler2D uSource;
+uniform vec2 texelSize;
+uniform float dt;
+uniform float dissipation;
+void main () {
+    vec2 coord = vUv - dt * texture2D(uVelocity, vUv).xy * texelSize;
+    vec4 result = texture2D(uSource, coord);
+    float decay = 1.0 + dissipation * dt;
+    gl_FragColor = result / decay;
+}
+`;
+
+/* 散度 ∇·u */
+const FS_DIVERGENCE = `
+precision mediump float;
+precision mediump sampler2D;
+varying highp vec2 vUv;
+varying highp vec2 vL;
+varying highp vec2 vR;
+varying highp vec2 vT;
+varying highp vec2 vB;
+uniform sampler2D uVelocity;
+void main () {
+    float L = texture2D(uVelocity, vL).x;
+    float R = texture2D(uVelocity, vR).x;
+    float T = texture2D(uVelocity, vT).y;
+    float B = texture2D(uVelocity, vB).y;
+    vec2 C = texture2D(uVelocity, vUv).xy;
+    if (vL.x < 0.0) { L = -C.x; }
+    if (vR.x > 1.0) { R = -C.x; }
+    if (vT.y > 1.0) { T = -C.y; }
+    if (vB.y < 0.0) { B = -C.y; }
+    float div = 0.5 * (R - L + T - B);
+    gl_FragColor = vec4(div, 0.0, 0.0, 1.0);
+}
+`;
+
+/* 旋度 ω */
+const FS_CURL = `
+precision mediump float;
+precision mediump sampler2D;
+varying highp vec2 vUv;
+varying highp vec2 vL;
+varying highp vec2 vR;
+varying highp vec2 vT;
+varying highp vec2 vB;
+uniform sampler2D uVelocity;
+void main () {
+    float L = texture2D(uVelocity, vL).y;
+    float R = texture2D(uVelocity, vR).y;
+    float T = texture2D(uVelocity, vT).x;
+    float B = texture2D(uVelocity, vB).x;
+    float vorticity = 0.5 * (R - L - T + B);
+    gl_FragColor = vec4(vorticity, 0.0, 0.0, 1.0);
+}
+`;
+
+/* 涡量约束：把消散的小涡旋重新注入 */
+const FS_VORTICITY = `
+precision highp float;
+precision highp sampler2D;
+varying vec2 vUv;
+varying vec2 vL;
+varying vec2 vR;
+varying vec2 vT;
+varying vec2 vB;
+uniform sampler2D uVelocity;
+uniform sampler2D uCurl;
+uniform float curl;
+uniform float dt;
+void main () {
+    float L = texture2D(uCurl, vL).x;
+    float R = texture2D(uCurl, vR).x;
+    float T = texture2D(uCurl, vT).x;
+    float B = texture2D(uCurl, vB).x;
+    float C = texture2D(uCurl, vUv).x;
+
+    vec2 force = 0.5 * vec2(abs(T) - abs(B), abs(R) - abs(L));
+    force /= length(force) + 0.0001;
+    force *= curl * C;
+    force.y *= -1.0;
+
+    vec2 velocity = texture2D(uVelocity, vUv).xy;
+    velocity += force * dt;
+    velocity = min(max(velocity, -1000.0), 1000.0);
+    gl_FragColor = vec4(velocity, 0.0, 1.0);
+}
+`;
+
+/* 压力 Jacobi 迭代 */
+const FS_PRESSURE = `
+precision mediump float;
+precision mediump sampler2D;
+varying highp vec2 vUv;
+varying highp vec2 vL;
+varying highp vec2 vR;
+varying highp vec2 vT;
+varying highp vec2 vB;
+uniform sampler2D uPressure;
+uniform sampler2D uDivergence;
+void main () {
+    float L = texture2D(uPressure, vL).x;
+    float R = texture2D(uPressure, vR).x;
+    float T = texture2D(uPressure, vT).x;
+    float B = texture2D(uPressure, vB).x;
+    float divergence = texture2D(uDivergence, vUv).x;
+    float pressure = (L + R + B + T - divergence) * 0.25;
+    gl_FragColor = vec4(pressure, 0.0, 0.0, 1.0);
+}
+`;
+
+/* 梯度回减：u -= ∇p */
+const FS_GRADIENT = `
+precision mediump float;
+precision mediump sampler2D;
+varying highp vec2 vUv;
+varying highp vec2 vL;
+varying highp vec2 vR;
+varying highp vec2 vT;
+varying highp vec2 vB;
+uniform sampler2D uPressure;
+uniform sampler2D uVelocity;
+void main () {
+    float L = texture2D(uPressure, vL).x;
+    float R = texture2D(uPressure, vR).x;
+    float T = texture2D(uPressure, vT).x;
+    float B = texture2D(uPressure, vB).x;
+    vec2 velocity = texture2D(uVelocity, vUv).xy;
+    velocity.xy -= vec2(R - L, T - B);
+    gl_FragColor = vec4(velocity, 0.0, 1.0);
+}
+`;
+
+/* 压力预衰减 */
+const FS_CLEAR = `
+precision mediump float;
+precision mediump sampler2D;
+varying highp vec2 vUv;
+uniform sampler2D uTexture;
+uniform float value;
+void main () {
+    gl_FragColor = value * texture2D(uTexture, vUv);
+}
+`;
+
+/* 高斯注墨 */
+const FS_SPLAT = `
+precision highp float;
+precision highp sampler2D;
+varying vec2 vUv;
+uniform sampler2D uTarget;
+uniform float aspectRatio;
+uniform vec3 color;
+uniform vec2 point;
+uniform float radius;
+void main () {
+    vec2 p = vUv - point.xy;
+    p.x *= aspectRatio;
+    vec3 splat = exp(-dot(p, p) / radius) * color;
+    vec3 base = texture2D(uTarget, vUv).xyz;
+    gl_FragColor = vec4(base + splat, 1.0);
+}
+`;
+
+
+
+/* 墨人：把人形蒙版持续"浇"进墨场（r=墨，g=朱砂） */
+const FS_STAMP = `
+precision highp float;
+precision highp sampler2D;
+varying vec2 vUv;
+uniform sampler2D uTarget;
+uniform sampler2D uMask;
+uniform float uStrength;
+void main () {
+    vec3 base = texture2D(uTarget, vUv).rgb;
+    float m = texture2D(uMask, vUv).r;
+    gl_FragColor = vec4(base + vec3(m * uStrength, 0.0, 0.0), 1.0);
+}
+`;
+
+/* 宣纸 + 水墨：墨吸光，朱砂吸青蓝；远山、纸纹、晕染、泛黄暗角 */
+const FS_DISPLAY = `
+precision highp float;
+precision highp sampler2D;
+varying vec2 vUv;
+uniform sampler2D uDye;
+uniform vec2 texelSize;
+uniform float aspect;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p){ return 0.5 * noise(p) + 0.25 * noise(p * 2.03) + 0.125 * noise(p * 4.1) + 0.0625 * noise(p * 8.3); }
+void main () {
+    vec2 d = texture2D(uDye, vUv).rg;
+    vec2 b = vec2(0.0);
+    for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.7853981634;
+        b += texture2D(uDye, vUv + vec2(cos(a), sin(a)) * texelSize * 7.0).rg;
+    }
+    b /= 8.0;
+    float ink = d.r + 0.4 * b.r;
+    float red = d.g + 0.4 * b.g;
+
+    vec2 p = vec2(vUv.x * aspect, vUv.y);
+    float n = fbm(p * 7.0);
+    vec3 col = vec3(0.945, 0.902, 0.800) * (0.93 + 0.11 * n);
+    col *= 0.992 + 0.016 * noise(vec2(p.x * 140.0, p.y * 90.0));         // 纸纤维
+
+    float m1 = 0.20 + 0.045 * sin(p.x * 4.0 + 1.3) + 0.03 * sin(p.x * 9.5 + 0.4);   // 远山
+    float m2 = 0.12 + 0.035 * sin(p.x * 3.1 + 4.0) + 0.02 * sin(p.x * 11.0 + 2.0);
+    col = mix(col, vec3(0.70, 0.68, 0.63), smoothstep(m1 + 0.06, m1 - 0.03, vUv.y) * 0.16);
+    col = mix(col, vec3(0.55, 0.54, 0.50), smoothstep(m2 + 0.05, m2 - 0.02, vUv.y) * 0.20);
+    col = mix(col, vec3(0.945, 0.902, 0.800), smoothstep(0.0, 0.2, vUv.y - m1 + 0.12) * 0.0);
+
+    float rough = 0.85 + 0.3 * fbm(p * 18.0);
+    col *= exp(-ink * rough * vec3(1.05, 1.10, 1.22));                 // 墨
+    col *= exp(-red * vec3(0.10, 1.55, 1.85));                         // 朱砂
+
+    vec2 q = vUv - 0.5;
+    float v = dot(q, q);
+    col = mix(col, col * vec3(0.78, 0.66, 0.48), smoothstep(0.08, 0.5, v) * 0.7);   // 泛黄边
+    col += (hash(vUv * 733.0) - 0.5) * 0.02;
+    gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+/* ==========================================================
+   4 · 编译工具
+   ========================================================== */
+function compileShader(type, source){
+  const s = gl.createShader(type);
+  gl.shaderSource(s, source);
+  gl.compileShader(s);
+  if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)){
+    const log = gl.getShaderInfoLog(s);
+    console.error(log + "\n" +
+      source.split("\n").map((l,i)=>String(i+1).padStart(3)+" | "+l).join("\n"));
+    throw new Error("着色器编译失败");
+  }
+  return s;
+}
+
+function createProgram(vsSrc, fsSrc){
+  const prog = gl.createProgram();
+  const vs = compileShader(gl.VERTEX_SHADER, vsSrc);
+  const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.bindAttribLocation(prog, 0, "aPosition");
+  gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog, gl.LINK_STATUS)){
+    console.error(gl.getProgramInfoLog(prog));
+    throw new Error("程序链接失败");
+  }
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+
+  const uniforms = {};
+  const n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+  for(let i = 0; i < n; i++){
+    const info = gl.getActiveUniform(prog, i);
+    uniforms[info.name] = gl.getUniformLocation(prog, info.name);
+  }
+  return {
+    program: prog,
+    uniforms,
+    bind(){ gl.useProgram(prog); }
+  };
+}
+
+
+/* ==========================================================
+   5 · 全屏四边形
+   ========================================================== */
+const blit = (() => {
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER,
+    new Float32Array([-1,-1, -1,1, 1,1, 1,-1]), gl.STATIC_DRAW);
+
+  const ibo = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,
+    new Uint16Array([0,1,2, 0,2,3]), gl.STATIC_DRAW);
+
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(0);
+
+  return (target) => {
+    if(target == null){
+      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }else{
+      gl.viewport(0, 0, target.width, target.height);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+    }
+    gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
+  };
+})();
+
+/* ==========================================================
+   6 · FBO
+   ========================================================== */
+function createFBO(w, h, filter){
+  gl.activeTexture(gl.TEXTURE0);
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, INTERNAL_FORMAT, w, h, 0,
+                gl.RGBA, TEX_TYPE, null);
+
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0,
+                          gl.TEXTURE_2D, texture, 0);
+  gl.viewport(0, 0, w, h);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+
+  return {
+    texture, fbo, width: w, height: h,
+    texelSizeX: 1 / w, texelSizeY: 1 / h,
+    attach(id){
+      gl.activeTexture(gl.TEXTURE0 + id);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      return id;
+    }
+  };
+}
+
+function createDoubleFBO(w, h, filter){
+  let a = createFBO(w, h, filter);
+  let b = createFBO(w, h, filter);
+  return {
+    width: w, height: h,
+    texelSizeX: a.texelSizeX, texelSizeY: a.texelSizeY,
+    get read(){ return a; },
+    get write(){ return b; },
+    swap(){ const t = a; a = b; b = t; }
+  };
+}
+
+
+
+const progAdvect     = createProgram(VS, FS_ADVECT);
+const progDivergence = createProgram(VS, FS_DIVERGENCE);
+const progCurl       = createProgram(VS, FS_CURL);
+const progVorticity  = createProgram(VS, FS_VORTICITY);
+const progPressure   = createProgram(VS, FS_PRESSURE);
+const progGradient   = createProgram(VS, FS_GRADIENT);
+const progClear      = createProgram(VS, FS_CLEAR);
+const progSplat      = createProgram(VS, FS_SPLAT);
+const progStamp      = createProgram(VS, FS_STAMP);
+const progDisplay    = createProgram(VS, FS_DISPLAY);
+
+/* ============ 3 · 场 ============ */
+let dye, velocity, divergence, curl, pressure;
+function getResolution(base){
+  let aspect = gl.drawingBufferWidth / gl.drawingBufferHeight;
+  if(aspect < 1) aspect = 1 / aspect;
+  const min = Math.max(4, Math.round(base)), max = Math.max(4, Math.round(base * aspect));
+  return gl.drawingBufferWidth > gl.drawingBufferHeight ? {width:max,height:min} : {width:min,height:max};
+}
+function initFramebuffers(){
+  const sim = getResolution(P.SIM_RES), dyeR = getResolution(P.DYE_RES);
+  [dye, velocity, divergence, curl, pressure].forEach(f => {
+    if(!f) return;
+    const kill = t => { gl.deleteTexture(t.texture); gl.deleteFramebuffer(t.fbo); };
+    if(f.read){ kill(f.read); kill(f.write); } else kill(f);
+  });
+  dye = createDoubleFBO(dyeR.width, dyeR.height, gl.LINEAR);
+  velocity = createDoubleFBO(sim.width, sim.height, gl.LINEAR);
+  divergence = createFBO(sim.width, sim.height, gl.NEAREST);
+  curl = createFBO(sim.width, sim.height, gl.NEAREST);
+  pressure = createDoubleFBO(sim.width, sim.height, gl.NEAREST);
+}
+
+/* ============ 4 · 注墨 / 邮戳 ============ */
+const aspectOf = () => canvas.width / canvas.height;
+function splatTo(target, x, y, r, g, b, rad){
+  progSplat.bind();
+  gl.uniform1i(progSplat.uniforms.uTarget, target.read.attach(0));
+  gl.uniform1f(progSplat.uniforms.aspectRatio, aspectOf());
+  gl.uniform2f(progSplat.uniforms.point, x, y);
+  gl.uniform3f(progSplat.uniforms.color, r, g, b);
+  const asp = aspectOf();
+  gl.uniform1f(progSplat.uniforms.radius, (asp > 1 ? rad * asp : rad) / 100);
+  blit(target.write); target.swap();
+}
+function stamp(strength){
+  progStamp.bind();
+  gl.uniform1i(progStamp.uniforms.uTarget, dye.read.attach(0));
+  gl.uniform1i(progStamp.uniforms.uMask, 2);
+  gl.uniform1f(progStamp.uniforms.uStrength, strength);
+  blit(dye.write); dye.swap();
+}
+
+function step(dt){
+  gl.disable(gl.BLEND);
+  progAdvect.bind();
+  gl.uniform2f(progAdvect.uniforms.texelSize, velocity.texelSizeX, velocity.texelSizeY);
+  gl.uniform1i(progAdvect.uniforms.uVelocity, velocity.read.attach(0));
+  gl.uniform1i(progAdvect.uniforms.uSource, velocity.read.attach(0));
+  gl.uniform1f(progAdvect.uniforms.dt, dt);
+  gl.uniform1f(progAdvect.uniforms.dissipation, P.VELOCITY_DISSIPATION);
+  blit(velocity.write); velocity.swap();
+
+  gl.uniform1i(progAdvect.uniforms.uVelocity, velocity.read.attach(0));
+  gl.uniform1i(progAdvect.uniforms.uSource, dye.read.attach(1));
+  gl.uniform1f(progAdvect.uniforms.dissipation, P.DENSITY_DISSIPATION);
+  blit(dye.write); dye.swap();
+
+  progCurl.bind();
+  gl.uniform2f(progCurl.uniforms.texelSize, velocity.texelSizeX, velocity.texelSizeY);
+  gl.uniform1i(progCurl.uniforms.uVelocity, velocity.read.attach(0));
+  blit(curl);
+
+  progVorticity.bind();
+  gl.uniform2f(progVorticity.uniforms.texelSize, velocity.texelSizeX, velocity.texelSizeY);
+  gl.uniform1i(progVorticity.uniforms.uVelocity, velocity.read.attach(0));
+  gl.uniform1i(progVorticity.uniforms.uCurl, curl.attach(1));
+  gl.uniform1f(progVorticity.uniforms.curl, P.CURL);
+  gl.uniform1f(progVorticity.uniforms.dt, dt);
+  blit(velocity.write); velocity.swap();
+
+  progDivergence.bind();
+  gl.uniform2f(progDivergence.uniforms.texelSize, velocity.texelSizeX, velocity.texelSizeY);
+  gl.uniform1i(progDivergence.uniforms.uVelocity, velocity.read.attach(0));
+  blit(divergence);
+
+  progClear.bind();
+  gl.uniform1i(progClear.uniforms.uTexture, pressure.read.attach(0));
+  gl.uniform1f(progClear.uniforms.value, P.PRESSURE);
+  blit(pressure.write); pressure.swap();
+
+  progPressure.bind();
+  gl.uniform2f(progPressure.uniforms.texelSize, velocity.texelSizeX, velocity.texelSizeY);
+  gl.uniform1i(progPressure.uniforms.uDivergence, divergence.attach(0));
+  for(let i = 0; i < P.PRESSURE_ITER; i++){
+    gl.uniform1i(progPressure.uniforms.uPressure, pressure.read.attach(1));
+    blit(pressure.write); pressure.swap();
+  }
+
+  progGradient.bind();
+  gl.uniform2f(progGradient.uniforms.texelSize, velocity.texelSizeX, velocity.texelSizeY);
+  gl.uniform1i(progGradient.uniforms.uPressure, pressure.read.attach(0));
+  gl.uniform1i(progGradient.uniforms.uVelocity, velocity.read.attach(1));
+  blit(velocity.write); velocity.swap();
+}
+function render(){
+  progDisplay.bind();
+  gl.uniform1i(progDisplay.uniforms.uDye, dye.read.attach(0));
+  gl.uniform2f(progDisplay.uniforms.texelSize, dye.texelSizeX, dye.texelSizeY);
+  gl.uniform1f(progDisplay.uniforms.aspect, aspectOf());
+  blit(null);
+}
+
+/* ============ 5 · 墨人：动作时间线 ============ */
+const maskCanvas = document.createElement("canvas");
+const mctx = maskCanvas.getContext("2d");
+const maskTex = gl.createTexture();
+const $ = id => document.getElementById(id);
+const ease = {
+  io:   t => t*t*(3-2*t),
+  out:  t => 1 - Math.pow(1-t, 3),
+  back: t => { const c = 1.9; const x = t-1; return 1 + (c+1)*x*x*x + c*x*x; }
+};
+
+let facing = 1;
+let pose = Object.assign({}, MOVES[0].keys[0].pose);
+let from = pose, cur = null;           // cur: {move, ki, t, phase}
+let learned = new Set(JSON.parse(localStorage.getItem("inkwu") || "[]"));
+let lastTrig = -9, idle = 0, moveIdx = 0, first = true;
+let prevJ = null, qiHold = 0;
+
+function updateCount(){ $("count").textContent = "习得 " + learned.size + "/" + (MOVES.length - 1); }
+
+function startMove(i){
+  moveIdx = i;
+  const m = MOVES[i];
+  cur = {move:m, ki:0, t:0, phase:"go"};
+  from = Object.assign({}, pose);
+  const n = $("title"), s = $("seal");
+  n.classList.add("out"); s.classList.add("out");
+  setTimeout(() => {
+    $("name").textContent = m.name; $("sub").textContent = m.sub; s.textContent = m.seal;
+    n.classList.remove("out"); s.classList.remove("out");
+  }, 380);
+  if(i > 0){ learned.add(m.name); localStorage.setItem("inkwu", JSON.stringify([...learned])); }
+  updateCount();
+}
+function trigger(dirX){
+  const now = performance.now()/1000;
+  if(now - lastTrig < 0.9) return;
+  lastTrig = now; idle = 0;
+  if(dirX) facing = dirX > 0 ? 1 : -1;
+  let i; do{ i = 1 + Math.floor(Math.random() * (MOVES.length - 1)); }while(i === moveIdx && MOVES.length > 2);
+  startMove(i);
+  $("hint").style.opacity = 0;
+}
+
+function advance(dt){
+  if(!cur) return;
+  const keys = cur.move.keys, k = keys[cur.ki];
+  if(cur.phase === "go"){
+    cur.t += dt;
+    const u = Math.min(1, cur.t / k.dur);
+    pose = lerpPose(from, k.pose, (ease[k.ease || "io"])(u));
+    if(u >= 1){ cur.phase = "hold"; cur.t = 0; if(k.qi) burst(k.qi); }
+  }else{
+    cur.t += dt;
+    pose = Object.assign({}, k.pose);
+    pose.torso += Math.sin(cur.t * 2.4) * 0.8;           // 呼吸
+    if(cur.t >= k.hold){
+      if(cur.ki < keys.length - 1){ from = pose; cur.ki++; cur.phase = "go"; cur.t = 0; }
+      else if(cur.t >= k.hold + 2.4 && cur.move !== MOVES[0]){ // 收势
+        startRest();
+      }
+    }
+  }
+}
+function startRest(){
+  cur = {move:MOVES[0], ki:0, t:0, phase:"go"}; from = Object.assign({}, pose);
+  $("title").classList.add("out"); $("seal").classList.add("out");
+}
+
+/* ============ 6 · 蒙版绘制、关节映射 ============ */
+let layout = {u:1, ox:0, oy:0};
+function drawMask(J){
+  const portrait = canvas.height > canvas.width;
+  const mw = maskCanvas.width = 340, mh = maskCanvas.height = Math.round(340 * canvas.height / canvas.width);
+  mctx.fillStyle = "#000"; mctx.fillRect(0, 0, mw, mh);
+  const u = portrait ? Math.min(.74 * mw, .40 * mh) : Math.min(.74 * mw, .58 * mh);
+  const oy = mh * (portrait ? .70 : .86), ox = mw * .5;
+  layout = {u, ox, oy, mw, mh};
+  drawFigure(mctx, J, pose, ox, oy, u, facing);
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, maskTex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, maskCanvas);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+const toUV = p => [(layout.ox + facing * p[0] * layout.u) / layout.mw, 1 - (layout.oy - p[1] * layout.u) / layout.mh];
+const TRACK = ["hdL","hdR","ftL","ftR","head","tip"];
+function jointOf(name){
+  const J = window.__J; if(!J) return null;
+  return {handR:J.hdR, handL:J.hdL, footR:J.ftR, sword:J.tip}[name];
+}
+
+/* 气劲：朱砂 + 冲击 */
+function burst(name){
+  const p = jointOf(name); if(!p) return;
+  const [x, y] = toUV(p);
+  for(let i = 0; i < 6; i++){
+    const a = Math.random() * 6.283, m = 120 + Math.random() * 160;
+    splatTo(velocity, x, y, Math.cos(a)*m, Math.sin(a)*m, 0, .08);
+  }
+  splatTo(dye, x, y, 0, 1.1, 0, .07);
+  qiHold = .55; window.__qi = name;
+}
+
+/* ============ 7 · 交互 ============ */
+const pointer = {x:.5, y:.5, down:false, sx:0, sy:0, moved:false, dx:0, dy:0};
+canvas.addEventListener("pointerdown", e => {
+  pointer.down = true; pointer.sx = e.clientX; pointer.sy = e.clientY;
+  pointer.x = e.clientX / innerWidth; pointer.y = 1 - e.clientY / innerHeight; pointer.dx = pointer.dy = 0;
+  if(canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener("pointermove", e => {
+  if(!pointer.down) return;
+  const x = e.clientX / innerWidth, y = 1 - e.clientY / innerHeight;
+  pointer.dx = (x - pointer.x) * 5; pointer.dy = (y - pointer.y) * 5;
+  pointer.x = x; pointer.y = y; pointer.moved = true;
+}, {passive:true});
+const up = e => {
+  if(!pointer.down) return; pointer.down = false;
+  const dx = e.clientX - pointer.sx;
+  trigger(Math.abs(dx) > 40 ? dx : 0);
+};
+canvas.addEventListener("pointerup", up);
+canvas.addEventListener("pointercancel", () => { pointer.down = false; });
+document.addEventListener("touchmove", e => e.preventDefault(), {passive:false});
+
+let toastTimer = 0;
+function say(t){ const el = $("toast"); el.textContent = t; el.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => el.style.opacity = 0, 1800); }
+
+/* 拓印：当前画面 + 招式名 + 朱印，保存为图片 */
+$("save").onclick = () => {
+  render();
+  const c = document.createElement("canvas"); c.width = canvas.width; c.height = canvas.height;
+  const x = c.getContext("2d"); x.drawImage(canvas, 0, 0);
+  const m = cur ? cur.move : MOVES[0];
+  const S = c.height / 900, fam = '"STKaiti","Kaiti SC","KaiTi","楷体","Songti SC",serif';
+  x.fillStyle = "#14110f"; x.textAlign = "center"; x.textBaseline = "middle";
+  x.font = "700 " + 64*S + "px " + fam;
+  const px = c.width - c.width*.14, py0 = c.height*.10;
+  [...m.name].forEach((ch, i) => x.fillText(ch, px, py0 + i * 72*S));
+  x.font = "400 " + 22*S + "px " + fam; x.fillStyle = "#4a3f36";
+  [...m.sub].forEach((ch, i) => x.fillText(ch, px - 62*S, py0 + 50*S + i * 28*S));
+  const sy = py0 + m.name.length * 72*S + 20*S, ss = 50*S;
+  x.fillStyle = "#b3201a"; x.fillRect(px - ss/2, sy, ss, ss);
+  x.fillStyle = "#f5e9d0"; x.font = "700 " + 32*S + "px " + fam; x.fillText(m.seal, px, sy + ss/2 + 2*S);
+  c.toBlob(async blob => {
+    const name = "inkwu-" + Date.now() + ".png";
+    const file = new File([blob], name, {type:"image/png"});
+    try{ if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file]}); return; } }catch(e){ return; }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); say("拓印已存");
+  }, "image/png");
+};
+$("save").addEventListener("pointerdown", e => e.stopPropagation());
+
+async function keepAwake(){ try{ if(navigator.wakeLock) await navigator.wakeLock.request("screen"); }catch(e){} }
+document.addEventListener("visibilitychange", () => { if(!document.hidden) keepAwake(); });
+
+/* ============ 8 · 主循环 ============ */
+function resizeCanvas(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+  const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+  const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+  if(canvas.width !== w || canvas.height !== h){ canvas.width = w; canvas.height = h; return true; }
+  return false;
+}
+let last = performance.now();
+function frame(now){
+  const dt = Math.min((now - last) / 1000, 1/60); last = now;
+  if(resizeCanvas()){ initFramebuffers(); prevJ = null; }
+
+  idle += dt;
+  if(idle > 6){ idle = 0; lastTrig = -9; trigger(Math.random() < .5 ? 1 : -1); }   // 无人操作时自动演武
+  advance(dt);
+
+  const J = fk(pose); window.__J = J;
+  drawMask(J);
+  stamp(P.STAMP * dt * 60);
+
+  /* 肢体的运动带动墨流：手脚越快，风越大 */
+  const names = {hdL:J.hdL, hdR:J.hdR, ftL:J.ftL, ftR:J.ftR, head:J.head, tip:pose.sword ? J.tip : null};
+  if(prevJ){
+    for(const k of TRACK){
+      const a = names[k], b = prevJ[k]; if(!a || !b) continue;
+      const pa = toUV(a), pb = toUV(b);
+      const vx = pa[0] - pb[0], vy = pa[1] - pb[1], sp = Math.hypot(vx, vy);
+      if(sp > .0012) splatTo(velocity, pa[0], pa[1], vx * 3200 * Math.min(1, dt*60), vy * 3200 * Math.min(1, dt*60), 0, .05);
+    }
+  }
+  prevJ = {}; for(const k of TRACK) prevJ[k] = names[k] ? names[k].slice() : null;
+
+  if(qiHold > 0){                      // 招式落定后，朱砂气劲持续逸出
+    qiHold -= dt;
+    const p = jointOf(window.__qi);
+    if(p){ const [x, y] = toUV(p); splatTo(dye, x, y, 0, .16, 0, .05);
+           splatTo(velocity, x, y, facing * 50, 15, 0, .06); }
+  }
+
+  if(pointer.moved){                   // 手指就是毛笔
+    pointer.moved = false;
+    splatTo(velocity, pointer.x, pointer.y, pointer.dx * 2500, pointer.dy * 2500, 0, .12);
+    splatTo(dye, pointer.x, pointer.y, .5, 0, 0, .1);
+  }
+
+  step(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+
+/* ============ 9 · 启动 ============ */
+resizeCanvas();
+initFramebuffers();
+updateCount();
+for(let i = 0; i < 20; i++){ drawMask(fk(pose)); stamp(P.STAMP); step(1/60); }
+keepAwake();
+setTimeout(() => { $("name").textContent = "抱拳礼"; $("sub").textContent = "拱手天下"; $("seal").textContent = "礼";
+  $("title").classList.remove("out"); $("seal").classList.remove("out"); }, 500);
+idle = 3;                              // 3 秒后自动打出第一招，让人立刻看到效果
+requestAnimationFrame(frame);
+window.__wu = {trigger, startMove};
+})();
+</script>
+</body>
+</html>
