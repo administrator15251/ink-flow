@@ -17,17 +17,16 @@
     background:#efe4c8;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
     -webkit-tap-highlight-color:transparent;overscroll-behavior:none;font-family:var(--kai)}
   canvas{display:block;position:fixed;top:0;left:0;width:100vw;height:100vh;height:100lvh;touch-action:none}
-  #title{position:fixed;right:calc(env(safe-area-inset-right,0px) + 7vw);top:calc(env(safe-area-inset-top,0px) + 9vh);
-    display:flex;flex-direction:row-reverse;gap:.9em;pointer-events:none;color:#14110f;
-    transition:opacity .9s ease,filter .9s ease,transform .9s ease}
-  #title.out{opacity:0;filter:blur(8px);transform:translateY(-6px)}
-  #name{writing-mode:vertical-rl;text-orientation:upright;font-size:clamp(34px,7.2vh,64px);font-weight:700;letter-spacing:.18em;line-height:1}
-  #sub{writing-mode:vertical-rl;text-orientation:upright;font-size:clamp(14px,2.3vh,20px);letter-spacing:.3em;color:#2b241e;margin-top:.9em;line-height:1}
-  #seal{position:fixed;right:calc(env(safe-area-inset-right,0px) + 7.6vw);top:calc(env(safe-area-inset-top,0px) + 9vh + 36vh);
-    width:clamp(34px,5.4vh,46px);height:clamp(34px,5.4vh,46px);background:#b3201a;color:#f5e9d0;border-radius:3px;
-    display:flex;align-items:center;justify-content:center;font-size:clamp(20px,3.4vh,28px);font-weight:700;transform:rotate(-4deg);
-    box-shadow:inset 0 0 0 2px rgba(245,233,208,.35);pointer-events:none;transition:opacity .9s ease .35s,transform .5s cubic-bezier(.2,1.6,.4,1) .35s}
-  #seal.out{opacity:0;transform:rotate(-4deg) scale(1.6)}
+  #tcol{position:fixed;right:calc(env(safe-area-inset-right,0px) + 6vw);top:calc(env(safe-area-inset-top,0px) + 8vh);
+    display:flex;flex-direction:column;align-items:center;gap:2.2vh;pointer-events:none;color:#14110f;
+    transition:opacity 1.1s ease,filter 1.1s ease;max-width:30vw}
+  #tcol.out{opacity:0;filter:blur(9px)}
+  #trow{display:flex;flex-direction:row-reverse;gap:.8em;align-items:flex-start}
+  #name{writing-mode:vertical-rl;text-orientation:upright;font-size:clamp(30px,6.2vh,56px);font-weight:700;letter-spacing:.16em;line-height:1}
+  #sub{writing-mode:vertical-rl;text-orientation:upright;font-size:clamp(13px,2.1vh,18px);letter-spacing:.3em;color:#3a3028;margin-top:.9em;line-height:1}
+  #seal{width:clamp(30px,4.6vh,40px);height:clamp(30px,4.6vh,40px);background:#b3201a;color:#f5e9d0;border-radius:3px;
+    display:flex;align-items:center;justify-content:center;font-size:clamp(17px,2.9vh,24px);font-weight:700;transform:rotate(-4deg);
+    box-shadow:inset 0 0 0 2px rgba(245,233,208,.35)}
   #count{position:fixed;left:calc(env(safe-area-inset-left,0px) + 6vw);top:calc(env(safe-area-inset-top,0px) + 9vh);
     font-size:clamp(13px,2vh,17px);letter-spacing:.2em;color:#5b4d40;pointer-events:none}
   #hint{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 7vh);text-align:center;font-size:clamp(14px,2.2vh,18px);
@@ -42,9 +41,8 @@
 <body>
 <canvas id="gl"></canvas>
 <div id="count"></div>
-<div id="title" class="out"><div id="name"></div><div id="sub"></div></div>
-<div id="seal" class="out"></div>
-<div id="hint">轻点屏幕 · 出招</div>
+<div id="tcol" class="out"><div id="trow"><div id="name"></div><div id="sub"></div></div><div id="seal"></div></div>
+<div id="hint">轻触墨雾</div>
 <button id="save">拓</button>
 <div id="toast"></div>
 
@@ -130,30 +128,72 @@ function lerpPose(a, b, t){
   return o;
 }
 
-/* 笔画：J 为人物空间关节，(ox,oy) 地面中心像素，u 为单位像素，f=+1/-1 朝向 */
-function drawFigure(ctx, J, pose, ox, oy, u, f){
+/* 水墨笔触：渐细的肢体、宽袖、衣摆、腰带、发束；alpha 叠加出浓淡。
+   lag 为各关节"滞后"的位置，用来让飘带朝运动反方向拖尾。 */
+function drawFigure(ctx, J, pose, ox, oy, u, f, lag){
+  lag = lag || {};
   const X = p => ox + f*p[0]*u, Y = p => oy - p[1]*u;
-  const seg = (a, b, w) => { ctx.lineWidth = w*u; ctx.beginPath(); ctx.moveTo(X(a), Y(a)); ctx.lineTo(X(b), Y(b)); ctx.stroke(); };
-  const dot = (p, r) => { ctx.beginPath(); ctx.arc(X(p), Y(p), r*u, 0, 6.2832); ctx.fill(); };
-  ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = ctx.fillStyle = "#fff";
-  seg(J.pel, J.neck, .105);                    // 躯干
-  dot(J.head, .072);                           // 头
-  const bun = add(J.head, pose.torso + pose.head + 90, .05);  // 发髻
-  dot([bun[0], bun[1]], .028);
-  seg(J.neck, J.elL, .055); seg(J.elL, J.hdL, .046); dot(J.hdL, .036);
-  seg(J.pel, J.knL, .08);  seg(J.knL, J.ftL, .06); dot(J.ftL, .044);
-  seg(J.pel, J.knR, .08);  seg(J.knR, J.ftR, .06); dot(J.ftR, .044);
-  seg(J.neck, J.elR, .055); seg(J.elR, J.hdR, .046); dot(J.hdR, .036);
+  ctx.fillStyle = "#fff";
+  const circ = (p, r, a) => { ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(X(p), Y(p), r*u, 0, 6.2832); ctx.fill(); };
+  const poly = (pts, a) => { ctx.globalAlpha = a; ctx.beginPath();
+    pts.forEach((q, i) => i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q))); ctx.closePath(); ctx.fill(); };
+  const taper = (a, b, wa, wb, al) => {
+    const dx = b[0]-a[0], dy = b[1]-a[1], l = Math.hypot(dx, dy) || 1, nx = -dy/l, ny = dx/l;
+    poly([[a[0]+nx*wa/2, a[1]+ny*wa/2], [b[0]+nx*wb/2, b[1]+ny*wb/2], [b[0]-nx*wb/2, b[1]-ny*wb/2], [a[0]-nx*wa/2, a[1]-ny*wa/2]], al);
+    circ(a, wa/2, al); circ(b, wb/2, al);
+  };
+  /* 飘带：从 p 出发，朝 lag 方向拖出一条弯曲的布 */
+  const cloth = (p, q, w, a, droop) => {
+    let vx = (q ? q[0]-p[0] : 0), vy = (q ? q[1]-p[1] : 0) - droop;
+    const l = Math.hypot(vx, vy) || 1, m = Math.min(l*1.15, .34), k = m/l;
+    const tip = [p[0] + vx*k, p[1] + vy*k];
+    const mid = [p[0] + vx*k*.5 + vy*k*.18, p[1] + vy*k*.5 - vx*k*.18];
+    const nx = -vy/l, ny = vx/l;
+    poly([[p[0]+nx*w/2, p[1]+ny*w/2], [mid[0]+nx*w*.4, mid[1]+ny*w*.4], tip, [mid[0]-nx*w*.4, mid[1]-ny*w*.4], [p[0]-nx*w/2, p[1]-ny*w/2]], a);
+  };
+
+  const td = dir(pose.torso), tn = [-td[1], td[0]];
+  const sh = (s) => [J.neck[0] + tn[0]*s - td[0]*.035, J.neck[1] + tn[1]*s - td[1]*.035];
+  const wa = (s) => [J.pel[0] + tn[0]*s, J.pel[1] + tn[1]*s];
+
+  /* 衣摆：腰到双膝的一片布，下摆随滞后飘起 */
+  const hemL = [J.knL[0]-.045, J.knL[1]-.03], hemR = [J.knR[0]+.045, J.knR[1]-.03];
+  poly([wa(.07), wa(-.07), hemR, [(hemL[0]+hemR[0])/2, Math.min(hemL[1], hemR[1]) - .05], hemL], .5);
+  /* 腿 */
+  taper(J.pel, J.knL, .105, .072, .78); taper(J.knL, J.ftL, .068, .046, .85);
+  taper(J.pel, J.knR, .105, .072, .78); taper(J.knR, J.ftR, .068, .046, .85);
+  taper(J.ftL, [J.ftL[0]+.075, J.ftL[1]-.004], .05, .036, .9);
+  taper(J.ftR, [J.ftR[0]+.075, J.ftR[1]-.004], .05, .036, .9);
+  /* 躯干（肩宽腰窄）+ 腰带 */
+  poly([sh(.105), sh(-.105), wa(-.058), wa(.058)], .86);
+  circ(J.neck, .06, .86);
+  cloth(J.pel, lag.pel, .045, .7, .07);
+  /* 双臂：宽袖 + 袖口飘带 + 手 */
+  [["elL","hdL"],["elR","hdR"]].forEach(([e, h]) => {
+    taper(J.neck, J[e], .08, .07, .78);
+    taper(J[e], J[h], .085, .045, .82);
+    cloth(J[h], lag[h], .13, .5, .06);
+    circ(J[h], .034, 1);
+  });
+  /* 头：发髻 + 长发束 */
+  const bd = dir(pose.torso + pose.head + 90);
+  circ(J.head, .064, 1);
+  circ([J.head[0]+bd[0]*.065, J.head[1]+bd[1]*.065], .03, 1);
+  cloth([J.head[0]-bd[1]*.02 - .02, J.head[1]], lag.head, .035, .8, .09);
+
+  ctx.globalAlpha = 1;
   if(pose.sword){
     const base = add(J.hdR, pose.fR, -.08);
-    seg(base, J.tip, .02);
-    const g = add(J.hdR, pose.fR, .02), pdir = pose.fR + 90;
-    seg(add(g, pdir, .045), add(g, pdir, -.045), .016);
+    taper(base, J.tip, .02, .008, 1);
+    const g = add(J.hdR, pose.fR, .02), pd = pose.fR + 90;
+    taper(add(g, pd, .05), add(g, pd, -.05), .02, .02, 1);
+    ctx.globalAlpha = 1;
   }
   if(pose.gourd){
     const g = add(J.hdR, pose.fR, .05);
-    dot(g, .05); dot(add(g, pose.fR, .07), .032);
+    circ(g, .055, 1); circ(add(g, pose.fR, .075), .035, 1);
   }
+  ctx.globalAlpha = 1;
 }
 
 
@@ -201,9 +241,9 @@ if(isWebGL2){
 /* ============ 1 · 参数 ============ */
 const P = {
   SIM_RES: 256, DYE_RES: 900,
-  DENSITY_DISSIPATION: 2.0, VELOCITY_DISSIPATION: 1.6,
-  PRESSURE: 0.8, PRESSURE_ITER: 18, CURL: 7,
-  STAMP: 0.07              // 每 1/60 秒向人形区域补充的墨量
+  DENSITY_DISSIPATION: 0.55, VELOCITY_DISSIPATION: 0.45,
+  PRESSURE: 0.8, PRESSURE_ITER: 18, CURL: 16,
+  STAMP: 0.016              // 每 1/60 秒向人形区域补充的墨量
 };
 
 /* ============ 2 · 着色器（流体核心沿用原版） ============ */
@@ -697,7 +737,7 @@ function render(){
   blit(null);
 }
 
-/* ============ 5 · 墨人：动作时间线 ============ */
+/* ============ 5 · 招式时间线：墨雾中浮现 → 出招 → 散去 ============ */
 const maskCanvas = document.createElement("canvas");
 const mctx = maskCanvas.getContext("2d");
 const maskTex = gl.createTexture();
@@ -707,75 +747,94 @@ const ease = {
   out:  t => 1 - Math.pow(1-t, 3),
   back: t => { const c = 1.9; const x = t-1; return 1 + (c+1)*x*x*x + c*x*x; }
 };
+const NEUTRAL = MOVES[0].keys[0].pose;
 
 let facing = 1;
-let pose = Object.assign({}, MOVES[0].keys[0].pose);
-let from = pose, cur = null;           // cur: {move, ki, t, phase}
+let pose = Object.assign({}, NEUTRAL);
+let from = pose, cur = null;           // cur: {move, ki, t, phase, age, end}
+let reveal = 0;                        // 身形浓度 0..1
+let anchor = {x:.5, y:.62};            // 触碰点（uv，y 向上）
+let lag = null, prevJ = null, qiHold = 0, qiName = null;
 let learned = new Set(JSON.parse(localStorage.getItem("inkwu") || "[]"));
-let lastTrig = -9, idle = 0, moveIdx = 0, first = true;
-let prevJ = null, qiHold = 0;
+let lastTrig = -9, idle = 0, moveIdx = 0, mistT = 0;
 
 function updateCount(){ $("count").textContent = "习得 " + learned.size + "/" + (MOVES.length - 1); }
 
-function startMove(i){
-  moveIdx = i;
-  const m = MOVES[i];
-  cur = {move:m, ki:0, t:0, phase:"go"};
-  from = Object.assign({}, pose);
-  const n = $("title"), s = $("seal");
-  n.classList.add("out"); s.classList.add("out");
+function showTitle(m){
+  const t = $("tcol"); t.classList.add("out");
   setTimeout(() => {
-    $("name").textContent = m.name; $("sub").textContent = m.sub; s.textContent = m.seal;
-    n.classList.remove("out"); s.classList.remove("out");
-  }, 380);
-  if(i > 0){ learned.add(m.name); localStorage.setItem("inkwu", JSON.stringify([...learned])); }
-  updateCount();
+    $("name").textContent = m.name; $("sub").textContent = m.sub; $("seal").textContent = m.seal;
+    t.classList.remove("out");
+  }, 420);
 }
-function trigger(dirX){
-  const now = performance.now()/1000;
-  if(now - lastTrig < 0.9) return;
-  lastTrig = now; idle = 0;
-  if(dirX) facing = dirX > 0 ? 1 : -1;
-  let i; do{ i = 1 + Math.floor(Math.random() * (MOVES.length - 1)); }while(i === moveIdx && MOVES.length > 2);
-  startMove(i);
+function startMove(i, ax, ay){
+  moveIdx = i; const m = MOVES[i];
+  anchor = {x:ax, y:ay};
+  cur = {move:m, ki:0, t:0, phase:"go", age:0, end:-1};
+  pose = Object.assign({}, NEUTRAL); from = pose; lag = null; prevJ = null;
+  showTitle(m);
+  learned.add(m.name); localStorage.setItem("inkwu", JSON.stringify([...learned]));
+  updateCount();
   $("hint").style.opacity = 0;
+}
+function trigger(ax, ay, dirX){
+  const now = performance.now()/1000;
+  if(now - lastTrig < 1.2 && cur && cur.end < 0) return;
+  lastTrig = now; idle = 0;
+  if(dirX) facing = dirX > 0 ? 1 : -1; else if(Math.random() < .5) facing = -facing;
+  let i; do{ i = 1 + Math.floor(Math.random() * (MOVES.length - 1)); }while(i === moveIdx);
+  startMove(i, ax, ay);
 }
 
 function advance(dt){
-  if(!cur) return;
+  if(!cur){ reveal = Math.max(0, reveal - dt / 1.4); return; }
+  cur.age += dt;
   const keys = cur.move.keys, k = keys[cur.ki];
-  if(cur.phase === "go"){
-    cur.t += dt;
-    const u = Math.min(1, cur.t / k.dur);
-    pose = lerpPose(from, k.pose, (ease[k.ease || "io"])(u));
-    if(u >= 1){ cur.phase = "hold"; cur.t = 0; if(k.qi) burst(k.qi); }
-  }else{
-    cur.t += dt;
-    pose = Object.assign({}, k.pose);
-    pose.torso += Math.sin(cur.t * 2.4) * 0.8;           // 呼吸
-    if(cur.t >= k.hold){
-      if(cur.ki < keys.length - 1){ from = pose; cur.ki++; cur.phase = "go"; cur.t = 0; }
-      else if(cur.t >= k.hold + 2.4 && cur.move !== MOVES[0]){ // 收势
-        startRest();
+  if(cur.end < 0){
+    if(cur.phase === "go"){
+      cur.t += dt;
+      const u = Math.min(1, cur.t / k.dur);
+      pose = lerpPose(from, k.pose, (ease[k.ease || "io"])(u));
+      if(u >= 1){ cur.phase = "hold"; cur.t = 0; if(k.qi) burst(k.qi); }
+    }else{
+      cur.t += dt;
+      pose = Object.assign({}, k.pose);
+      pose.torso += Math.sin(cur.age * 2.6) * 0.8;
+      if(cur.t >= k.hold){
+        if(cur.ki < keys.length - 1){ from = pose; cur.ki++; cur.phase = "go"; cur.t = 0; }
+        else if(cur.t >= k.hold + 1.2){ cur.end = 0; dissolve(); }
       }
     }
+    reveal = Math.min(1, cur.age / .8);
+  }else{
+    cur.end += dt;
+    reveal = Math.max(0, 1 - cur.end / 1.5);
+    if(cur.end > 1.5){ cur = null; reveal = 0; $("tcol").classList.add("out"); }
   }
 }
-function startRest(){
-  cur = {move:MOVES[0], ki:0, t:0, phase:"go"}; from = Object.assign({}, pose);
-  $("title").classList.add("out"); $("seal").classList.add("out");
+/* 散去：在身形各处吹出旋风，让墨回到雾里 */
+function dissolve(){
+  const J = window.__J; if(!J) return;
+  $("tcol").classList.add("out");
+  for(const k of ["head","pel","hdL","hdR","knL","knR","ftL","ftR","neck"]){
+    const [x, y] = toUV(J[k]); const a = Math.random() * 6.283;
+    splatTo(velocity, x, y, Math.cos(a) * 420, Math.sin(a) * 420, 0, .06);
+  }
 }
 
 /* ============ 6 · 蒙版绘制、关节映射 ============ */
-let layout = {u:1, ox:0, oy:0};
+let layout = {u:1, ox:0, oy:0, mw:1, mh:1};
 function drawMask(J){
   const portrait = canvas.height > canvas.width;
   const mw = maskCanvas.width = 340, mh = maskCanvas.height = Math.round(340 * canvas.height / canvas.width);
   mctx.fillStyle = "#000"; mctx.fillRect(0, 0, mw, mh);
-  const u = portrait ? Math.min(.74 * mw, .40 * mh) : Math.min(.74 * mw, .58 * mh);
-  const oy = mh * (portrait ? .70 : .86), ox = mw * .5;
+  const u = portrait ? Math.min(.74 * mw, .40 * mh) : Math.min(.74 * mw, .56 * mh);
+  const half = .30 * mw;
+  const ox = Math.min(mw - half, Math.max(half, anchor.x * mw));
+  const oy = Math.min(mh * .86, Math.max(mh * .52, (1 - anchor.y) * mh + u * .30));
   layout = {u, ox, oy, mw, mh};
-  drawFigure(mctx, J, pose, ox, oy, u, facing);
+  if(reveal > 0.001) drawFigure(mctx, J, pose, ox, oy, u, facing, lag || undefined);
+  mctx.globalAlpha = 1;
   gl.activeTexture(gl.TEXTURE2);
   gl.bindTexture(gl.TEXTURE_2D, maskTex);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
@@ -787,29 +846,38 @@ function drawMask(J){
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 }
 const toUV = p => [(layout.ox + facing * p[0] * layout.u) / layout.mw, 1 - (layout.oy - p[1] * layout.u) / layout.mh];
-const TRACK = ["hdL","hdR","ftL","ftR","head","tip"];
+const TRACK = ["hdL","hdR","ftL","ftR","head"];
 function jointOf(name){
   const J = window.__J; if(!J) return null;
   return {handR:J.hdR, handL:J.hdL, footR:J.ftR, sword:J.tip}[name];
 }
-
-/* 气劲：朱砂 + 冲击 */
+/* 出招瞬间：朱砂气劲 */
 function burst(name){
   const p = jointOf(name); if(!p) return;
   const [x, y] = toUV(p);
   for(let i = 0; i < 6; i++){
-    const a = Math.random() * 6.283, m = 120 + Math.random() * 160;
+    const a = Math.random() * 6.283, m = 140 + Math.random() * 180;
     splatTo(velocity, x, y, Math.cos(a)*m, Math.sin(a)*m, 0, .08);
   }
-  splatTo(dye, x, y, 0, 1.1, 0, .07);
-  qiHold = .55; window.__qi = name;
+  splatTo(dye, x, y, 0, .8, 0, .06);
+  qiHold = .5; qiName = name;
 }
 
-/* ============ 7 · 交互 ============ */
+/* ============ 7 · 墨雾与交互 ============ */
+function mist(dt){
+  mistT -= dt;
+  if(mistT > 0) return;
+  mistT = .9 + Math.random() * 1.2;
+  const x = Math.random(), y = Math.random(), a = Math.random() * 6.283, m = 60 + Math.random() * 120;
+  splatTo(velocity, x, y, Math.cos(a) * m, Math.sin(a) * m, 0, .5);
+  splatTo(dye, x, y, .5 + Math.random() * .5, 0, 0, .45);
+}
+
 const pointer = {x:.5, y:.5, down:false, sx:0, sy:0, moved:false, dx:0, dy:0};
 canvas.addEventListener("pointerdown", e => {
   pointer.down = true; pointer.sx = e.clientX; pointer.sy = e.clientY;
   pointer.x = e.clientX / innerWidth; pointer.y = 1 - e.clientY / innerHeight; pointer.dx = pointer.dy = 0;
+  trigger(pointer.x, pointer.y, 0);                       // 一碰，身形就从雾里浮出
   if(canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener("pointermove", e => {
@@ -821,7 +889,7 @@ canvas.addEventListener("pointermove", e => {
 const up = e => {
   if(!pointer.down) return; pointer.down = false;
   const dx = e.clientX - pointer.sx;
-  trigger(Math.abs(dx) > 40 ? dx : 0);
+  if(Math.abs(dx) > 50 && cur && cur.age < 1.5) facing = dx > 0 ? 1 : -1;   // 划动决定朝向
 };
 canvas.addEventListener("pointerup", up);
 canvas.addEventListener("pointercancel", () => { pointer.down = false; });
@@ -835,17 +903,17 @@ $("save").onclick = () => {
   render();
   const c = document.createElement("canvas"); c.width = canvas.width; c.height = canvas.height;
   const x = c.getContext("2d"); x.drawImage(canvas, 0, 0);
-  const m = cur ? cur.move : MOVES[0];
+  const m = cur ? cur.move : (MOVES[moveIdx] || MOVES[1]);
   const S = c.height / 900, fam = '"STKaiti","Kaiti SC","KaiTi","楷体","Songti SC",serif';
   x.fillStyle = "#14110f"; x.textAlign = "center"; x.textBaseline = "middle";
-  x.font = "700 " + 64*S + "px " + fam;
-  const px = c.width - c.width*.14, py0 = c.height*.10;
-  [...m.name].forEach((ch, i) => x.fillText(ch, px, py0 + i * 72*S));
-  x.font = "400 " + 22*S + "px " + fam; x.fillStyle = "#4a3f36";
-  [...m.sub].forEach((ch, i) => x.fillText(ch, px - 62*S, py0 + 50*S + i * 28*S));
-  const sy = py0 + m.name.length * 72*S + 20*S, ss = 50*S;
+  x.font = "700 " + 56*S + "px " + fam;
+  const px = c.width - c.width*.13, py0 = c.height*.09;
+  [...m.name].forEach((ch, i) => x.fillText(ch, px, py0 + i * 64*S));
+  x.font = "400 " + 20*S + "px " + fam; x.fillStyle = "#3a3028";
+  [...m.sub].forEach((ch, i) => x.fillText(ch, px - 56*S, py0 + 40*S + i * 26*S));
+  const sy = py0 + m.name.length * 64*S + 26*S, ss = 44*S;
   x.fillStyle = "#b3201a"; x.fillRect(px - ss/2, sy, ss, ss);
-  x.fillStyle = "#f5e9d0"; x.font = "700 " + 32*S + "px " + fam; x.fillText(m.seal, px, sy + ss/2 + 2*S);
+  x.fillStyle = "#f5e9d0"; x.font = "700 " + 28*S + "px " + fam; x.fillText(m.seal, px, sy + ss/2 + 2*S);
   c.toBlob(async blob => {
     const name = "inkwu-" + Date.now() + ".png";
     const file = new File([blob], name, {type:"image/png"});
@@ -872,36 +940,40 @@ function frame(now){
   if(resizeCanvas()){ initFramebuffers(); prevJ = null; }
 
   idle += dt;
-  if(idle > 6){ idle = 0; lastTrig = -9; trigger(Math.random() < .5 ? 1 : -1); }   // 无人操作时自动演武
+  if(idle > 9 && !cur){ idle = 0; trigger(.3 + Math.random() * .4, .45 + Math.random() * .2, Math.random() < .5 ? 1 : -1); }  // 无人触碰时，自己浮现一招
+  mist(dt);
   advance(dt);
 
   const J = fk(pose); window.__J = J;
-  drawMask(J);
-  stamp(P.STAMP * dt * 60);
+  if(!lag){ lag = {}; for(const k of ["pel","hdL","hdR","head"]) lag[k] = J[k].slice(); }
+  const f = 1 - Math.exp(-dt * 7);                          // 飘带滞后于动作
+  for(const k in lag){ lag[k][0] += (J[k][0] - lag[k][0]) * f; lag[k][1] += (J[k][1] - lag[k][1]) * f; }
 
-  /* 肢体的运动带动墨流：手脚越快，风越大 */
-  const names = {hdL:J.hdL, hdR:J.hdR, ftL:J.ftL, ftR:J.ftR, head:J.head, tip:pose.sword ? J.tip : null};
-  if(prevJ){
+  drawMask(J);
+  if(reveal > 0.001) stamp(P.STAMP * reveal * dt * 60);
+
+  /* 手脚挥动搅动墨雾 */
+  if(cur && cur.end < 0 && prevJ){
+    const names = {hdL:J.hdL, hdR:J.hdR, ftL:J.ftL, ftR:J.ftR, head:J.head};
     for(const k of TRACK){
       const a = names[k], b = prevJ[k]; if(!a || !b) continue;
       const pa = toUV(a), pb = toUV(b);
       const vx = pa[0] - pb[0], vy = pa[1] - pb[1], sp = Math.hypot(vx, vy);
-      if(sp > .0012) splatTo(velocity, pa[0], pa[1], vx * 3200 * Math.min(1, dt*60), vy * 3200 * Math.min(1, dt*60), 0, .05);
+      if(sp > .0012) splatTo(velocity, pa[0], pa[1], vx * 1100 * Math.min(1, dt*60), vy * 1100 * Math.min(1, dt*60), 0, .05);
     }
   }
-  prevJ = {}; for(const k of TRACK) prevJ[k] = names[k] ? names[k].slice() : null;
+  prevJ = {hdL:J.hdL.slice(), hdR:J.hdR.slice(), ftL:J.ftL.slice(), ftR:J.ftR.slice(), head:J.head.slice()};
 
-  if(qiHold > 0){                      // 招式落定后，朱砂气劲持续逸出
+  if(qiHold > 0){
     qiHold -= dt;
-    const p = jointOf(window.__qi);
-    if(p){ const [x, y] = toUV(p); splatTo(dye, x, y, 0, .16, 0, .05);
-           splatTo(velocity, x, y, facing * 50, 15, 0, .06); }
+    const p = jointOf(qiName);
+    if(p){ const [x, y] = toUV(p); splatTo(dye, x, y, 0, .12, 0, .05); splatTo(velocity, x, y, facing * 45, 12, 0, .06); }
   }
 
-  if(pointer.moved){                   // 手指就是毛笔
+  if(pointer.moved){                   // 手指搅动墨雾
     pointer.moved = false;
-    splatTo(velocity, pointer.x, pointer.y, pointer.dx * 2500, pointer.dy * 2500, 0, .12);
-    splatTo(dye, pointer.x, pointer.y, .5, 0, 0, .1);
+    splatTo(velocity, pointer.x, pointer.y, pointer.dx * 2200, pointer.dy * 2200, 0, .14);
+    splatTo(dye, pointer.x, pointer.y, .25, 0, 0, .12);
   }
 
   step(dt);
@@ -913,11 +985,9 @@ function frame(now){
 resizeCanvas();
 initFramebuffers();
 updateCount();
-for(let i = 0; i < 20; i++){ drawMask(fk(pose)); stamp(P.STAMP); step(1/60); }
+for(let i = 0; i < 60; i++){ if(i % 10 === 0){ mistT = 0; mist(0); } step(1/60); }
 keepAwake();
-setTimeout(() => { $("name").textContent = "抱拳礼"; $("sub").textContent = "拱手天下"; $("seal").textContent = "礼";
-  $("title").classList.remove("out"); $("seal").classList.remove("out"); }, 500);
-idle = 3;                              // 3 秒后自动打出第一招，让人立刻看到效果
+idle = 5;                              // 约 4 秒后自己浮现第一招，让人立刻看到效果
 requestAnimationFrame(frame);
 window.__wu = {trigger, startMove};
 })();
